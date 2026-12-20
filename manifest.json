@@ -1,0 +1,26 @@
+{
+  "name": "Kế hoạch đám cưới — Wedding Hub",
+  "short_name": "Wedding Hub",
+  "description": "Quản lý ngân sách, tiến độ, mô phỏng 3D, khách mời nhà trai / nhà gái và bên thuê cho ngày cưới.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#faf6f0",
+  "theme_color": "#8f2a2a",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

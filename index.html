@@ -188,6 +188,16 @@ body.readonly .cell-input,body.readonly .cell-select{pointer-events:none;border-
   .toast-wrap{bottom:86px;left:16px;right:16px;align-items:center}
 }
 </style>
+<meta name="theme-color" content="#8f2a2a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Wedding Hub">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 </head>
 <body>
 
@@ -231,6 +241,7 @@ body.readonly .cell-input,body.readonly .cell-select{pointer-events:none;border-
             <span id="hero-venue-text">TP. Hồ Chí Minh</span>
           </span>
           <span id="hero-countdown" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-300/20 border border-amber-200/35 text-amber-100 font-semibold text-xs"></span>
+          <span id="cloud-sync-pill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 border border-white/25 text-white text-xs font-medium cursor-pointer" title="Trạng thái đồng bộ đám mây Firebase"><span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-amber-300"></span><span id="cloud-sync-text">Đang kết nối Cloud...</span></span>
         </div>
       </div>
 
@@ -469,13 +480,13 @@ function openLightbox(src) {
 
 async function compressImage(file) {
   const bmp = await createImageBitmap(file);
-  const maxDim = 960;
+  const maxDim = 640;
   const k = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k);
   c.height = Math.round(bmp.height * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.78);
+  return c.toDataURL('image/jpeg', 0.62);
 }
 
 // ==================== APP STATE ====================
@@ -536,12 +547,124 @@ function loadInitialData() {
   state.data = clone(DEFAULT_DATA);
 }
 
+// ==================== FIREBASE CLOUD REAL-TIME SYNC ====================
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyB86yeM3MKHGtjNGYIk3Cdxc1HYaJ7TAbI",
+  authDomain: "ke-hoanh-dam-cuoi.firebaseapp.com",
+  projectId: "ke-hoanh-dam-cuoi",
+  storageBucket: "ke-hoanh-dam-cuoi.firebasestorage.app",
+  messagingSenderId: "352563182287",
+  appId: "1:352563182287:web:b53e8093a43028934795ba",
+  measurementId: "G-FY0BEX7L9T"
+};
+
+let fbDb = null;
+let fbDocRef = null;
+let fbSyncTimer = null;
+let fbSuppressSnapshot = false;
+let fbLastUpdated = 0;
+
+function setCloudStatus(mode, text) {
+  const dot = $('#cloud-sync-dot');
+  const txt = $('#cloud-sync-text');
+  if (!dot || !txt) return;
+  dot.className = 'w-2 h-2 rounded-full ' + (
+    mode === 'ok' ? 'bg-emerald-400' :
+    mode === 'syncing' ? 'bg-amber-300 animate-pulse' :
+    mode === 'err' ? 'bg-red-400' : 'bg-stone-300'
+  );
+  txt.textContent = text;
+}
+
+function initFirebaseSync() {
+  if (window.__SHARED_DATA__ || !window.firebase) {
+    setCloudStatus('off', 'Chế độ cục bộ');
+    return;
+  }
+  try {
+    if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+    fbDb = firebase.firestore();
+    fbDocRef = fbDb.collection('wedding').doc('main');
+    setCloudStatus('syncing', 'Đang đồng bộ...');
+
+    fbDocRef.onSnapshot(snap => {
+      if (fbSuppressSnapshot) { fbSuppressSnapshot = false; return; }
+      if (!snap.exists) {
+        // First time ever: push current initial data to cloud
+        pushToCloud(true);
+        return;
+      }
+      const remote = snap.data();
+      if (!remote || !remote.budget || !remote.guests) return;
+      const rTime = remote.updatedAt || 0;
+      if (rTime && rTime === fbLastUpdated) {
+        setCloudStatus('ok', 'Đã đồng bộ Cloud');
+        return;
+      }
+      fbLastUpdated = rTime;
+      const { updatedAt, ...cleanData } = remote;
+      state.data = cleanData;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+
+      // Avoid interrupting active typing in an input/textarea
+      const ae = document.activeElement;
+      const isTyping = ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName);
+      renderHero();
+      if (!isTyping && state.tab !== 'sim') {
+        switchTab(state.tab);
+      }
+      setCloudStatus('ok', 'Đã đồng bộ Cloud');
+    }, err => {
+      console.warn('Firestore sync error:', err);
+      const msg = (err && err.code === 'permission-denied')
+        ? 'Chưa mở quyền Firestore Rules'
+        : 'Ngoại tuyến (lưu tạm)';
+      setCloudStatus('err', msg);
+    });
+  } catch (e) {
+    setCloudStatus('err', 'Lỗi kết nối Cloud');
+  }
+}
+
+function pushToCloud(isInit = false) {
+  if (!fbDocRef || state.readonly) return;
+  const payload = { ...clone(state.data), updatedAt: Date.now() };
+  const approxBytes = new Blob([JSON.stringify(payload)]).size;
+  if (approxBytes > 950000) {
+    toast('Dữ liệu/ảnh hơi lớn (>950KB), hãy bớt ảnh để đồng bộ Cloud mượt hơn.', 'alert-triangle');
+    setCloudStatus('err', 'Ảnh quá lớn để sync');
+    return;
+  }
+  fbLastUpdated = payload.updatedAt;
+  fbSuppressSnapshot = true;
+  setCloudStatus('syncing', 'Đang lưu Cloud...');
+  fbDocRef.set(payload)
+    .then(() => {
+      setCloudStatus('ok', 'Đã đồng bộ Cloud');
+      if (isInit) toast('Đã khởi tạo kho dữ liệu Cloud Firebase!');
+    })
+    .catch(err => {
+      fbSuppressSnapshot = false;
+      console.warn('Firestore write error:', err);
+      const msg = (err && err.code === 'permission-denied')
+        ? 'Chưa mở quyền Firestore Rules'
+        : 'Chưa lưu được Cloud';
+      setCloudStatus('err', msg);
+      toast('Không lưu được lên Cloud: kiểm tra tab Rules trên Firebase.', 'alert-triangle');
+    });
+}
+
 function saveData() {
   if (state.readonly) return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
   } catch (e) {
     toast('Bộ nhớ trình duyệt gần đầy (thử giảm dung lượng ảnh).', 'alert-triangle');
+  }
+  if (fbDocRef) {
+    setCloudStatus('syncing', 'Đang lưu Cloud...');
+    clearTimeout(fbSyncTimer);
+    fbSyncTimer = setTimeout(() => pushToCloud(false), 300);
   }
 }
 
@@ -2316,7 +2439,24 @@ function initTheme() {
 
   switchTab('bud');
   if (window.lucide) lucide.createIcons();
+  initFirebaseSync();
+  const csp = $('#cloud-sync-pill');
+  if (csp) csp.addEventListener('click', () => {
+    if (fbDocRef) {
+      toast('Đang kiểm tra đồng bộ Firebase Cloud...', 'refresh-cw');
+      pushToCloud(false);
+    } else {
+      toast('Chưa kết nối được Firebase.', 'alert-triangle');
+    }
+  });
 })();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
 </script>
 </body>
 </html>
