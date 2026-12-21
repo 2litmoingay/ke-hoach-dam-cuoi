@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wedding-hub-v2-firebase';
+const CACHE_NAME = 'wedding-hub-v4-guest-excel';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', event => {

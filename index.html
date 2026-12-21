@@ -187,6 +187,26 @@ body.readonly .cell-input,body.readonly .cell-select{pointer-events:none;border-
   body{padding-bottom:84px}
   .toast-wrap{bottom:86px;left:16px;right:16px;align-items:center}
 }
+
+/* Excel-style Guest Sheet */
+.excel-wrap{overflow-x:auto;border:1px solid var(--ln);border-radius:14px;background:var(--card);box-shadow:var(--shadow);-webkit-overflow-scrolling:touch}
+table.excel-tbl{border-collapse:collapse;width:100%;min-width:780px;font-size:13px}
+table.excel-tbl th{position:sticky;top:0;z-index:2;padding:10px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;text-align:left;border-bottom:2px solid var(--ln);border-right:1px solid var(--ln);white-space:nowrap}
+table.excel-tbl th:last-child,table.excel-tbl td:last-child{border-right:0}
+table.excel-tbl td{padding:3px 4px;border-bottom:1px solid var(--ln);border-right:1px solid color-mix(in srgb,var(--ln) 75%,transparent);vertical-align:middle}
+table.excel-tbl tbody tr:nth-child(even){background:color-mix(in srgb,var(--bg-soft) 45%,transparent)}
+table.excel-tbl tbody tr:hover{background:color-mix(in srgb,var(--gold) 11%,transparent)}
+table.excel-tbl td.stt-col{text-align:center;color:var(--mut);font-size:11.5px;font-weight:600;width:44px;background:color-mix(in srgb,var(--bg-soft) 60%,transparent)}
+table.excel-tbl .xl-input,table.excel-tbl .xl-select{width:100%;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--tx);font:inherit;padding:7px 7px;transition:border-color .12s,background .12s}
+table.excel-tbl .xl-input:focus,table.excel-tbl .xl-select:focus{outline:none;background:var(--card);border-color:var(--gold);box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 25%,transparent)}
+table.excel-tbl .xl-status{width:100%;border:0;border-radius:999px;font-size:12px;font-weight:600;padding:5px 8px;cursor:pointer;text-align:center}
+table.excel-tbl .xl-status:focus{outline:2px solid var(--gold);outline-offset:1px}
+table.excel-tbl tfoot td{background:var(--bg-soft);font-weight:700;padding:9px 8px;border-top:2px solid var(--ln);border-bottom:0;font-size:12.5px}
+.head-groom th{background:var(--groom-soft);color:var(--groom)}
+.head-bride th{background:var(--bride-soft);color:var(--bride)}
+.head-common th{background:color-mix(in srgb,var(--gold) 16%,var(--card));color:var(--tx)}
+body.readonly table.excel-tbl .xl-input,body.readonly table.excel-tbl .xl-select,body.readonly table.excel-tbl .xl-status{pointer-events:none}
+
 </style>
 <meta name="theme-color" content="#8f2a2a">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -497,10 +517,9 @@ let state = {
   budSearch: '',
   budStatusFilter: 'all',
   progCat: 'Tất cả',
-  guestGroomSearch: '',
-  guestGroomFilter: 'Tất cả',
-  guestBrideSearch: '',
-  guestBrideFilter: 'Tất cả',
+  guestTab: 'Nhà trai',
+  guestSearch: '',
+  guestFilter: 'Tất cả',
   venSearch: '',
   venCat: 'Tất cả',
   venView: 'cards',
@@ -808,6 +827,46 @@ function renderBudget() {
     </tr>`;
   }).join('') || `<tr><td colspan="10" class="text-center py-8 text-sm muted">Không có hạng mục nào phù hợp bộ lọc.</td></tr>`;
 
+  const mobileBudCardsHTML = filtered.map(v => {
+    const st = budStatus(v);
+    const remItem = v.t ? v.t - (v.d || 0) : 0;
+    const pctItem = v.t ? Math.min(100, Math.round(((v.d || 0) / v.t) * 100)) : 0;
+    const sc = v.scope || 'Chung';
+    return `<div class="card-surface p-3 space-y-2.5" data-id="${esc(v.id)}">
+      <div class="flex items-start gap-2">
+        <input class="cell-input font-semibold text-sm flex-1 px-1 py-0.5" data-field="n" value="${esc(v.n)}" placeholder="Tên hạng mục...">
+        <button class="btn-icon danger edit-only w-7 h-7 shrink-0" data-del="${esc(v.id)}" title="Xóa"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <select class="field-input text-xs py-1.5 font-semibold" data-field="scope" ${state.readonly ? 'disabled' : ''}>
+          ${['Dạm ngõ', 'Nhà gái', 'Nhà trai', 'Chung'].map(x => `<option value="${esc(x)}" ${sc === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}
+        </select>
+        <select class="field-input text-xs py-1.5" data-field="g" ${state.readonly ? 'disabled' : ''}>
+          ${BUDGET_GROUPS.map(x => `<option value="${esc(x)}" ${v.g === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[10px] muted font-semibold mb-0.5">Tổng chi phí (đ)</label>
+          <input class="field-input text-right tnum font-semibold text-sm py-1.5" inputmode="numeric" data-field="t" value="${fmt(v.t)}" ${state.readonly ? 'readonly' : ''}>
+        </div>
+        <div>
+          <label class="block text-[10px] muted font-semibold mb-0.5">Đã cọc / trả (đ)</label>
+          <input class="field-input text-right tnum text-sm py-1.5" inputmode="numeric" data-field="d" value="${fmt(v.d)}" ${state.readonly ? 'readonly' : ''}>
+        </div>
+      </div>
+      <div class="flex items-center justify-between gap-2 text-xs">
+        <span class="badge ${budStatusBadge(st)}">${esc(BUDGET_STATUS_LABELS[st])}</span>
+        <span class="tnum font-semibold ${remItem > 0 ? '' : 'muted'}">Còn: ${v.t ? fmt(remItem) + ' đ' : '—'}</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="pbar-track flex-1"><div class="pbar-fill" style="width:${pctItem}%;background:${st === 3 ? 'var(--gr)' : st === 2 ? 'var(--gold)' : 'var(--rd)'}"></div></div>
+        <span class="text-[11px] tnum muted font-semibold w-9 text-right">${pctItem}%</span>
+      </div>
+      <input class="field-input text-xs py-1.5 muted" data-field="note" value="${esc(v.note || '')}" placeholder="Ghi chú..." ${state.readonly ? 'readonly' : ''}>
+    </div>`;
+  }).join('') || `<div class="card-surface p-8 text-center text-sm muted">Không có hạng mục nào phù hợp bộ lọc.</div>`;
+
   const addLabel = scope === 'Tất cả' ? 'Thêm hạng mục' : `Thêm mục ${scope}`;
 
   root.innerHTML = `
@@ -820,37 +879,39 @@ function renderBudget() {
         </button>
       </div>
 
-      <!-- KPI Cards -->
-      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div class="p-4 rounded-2xl text-[#fbf3ea] shadow-md col-span-2 md:col-span-1" style="background:linear-gradient(135deg,#8f2a2a,#5a191f)">
-          <div class="text-[11px] uppercase tracking-wider text-amber-200/85 font-semibold">${esc(scope === 'Tất cả' ? 'Tổng ngân sách' : 'Ngân sách ' + scope)}</div>
-          <div class="serif text-xl sm:text-2xl font-semibold tnum mt-1">${fmt(tot)}</div>
-          <div class="text-[11px] text-amber-100/75 mt-0.5">VNĐ (${scoped.length} hạng mục)</div>
+      <!-- KPI Cards (compact 3-col on mobile, 6-col on desktop) -->
+      <div class="grid grid-cols-3 md:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
+        <div class="p-2.5 sm:p-4 rounded-xl sm:rounded-2xl text-[#fbf3ea] shadow-md" style="background:linear-gradient(135deg,#8f2a2a,#5a191f)">
+          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider text-amber-200/90 font-semibold leading-tight">${esc(scope === 'Tất cả' ? 'Tổng NS' : scope)}</div>
+          <div class="serif text-sm sm:text-xl font-semibold tnum mt-0.5 sm:mt-1 truncate">${fmtShort(tot)}</div>
+          <div class="hidden sm:block text-[11px] text-amber-100/75 mt-0.5">${fmt(tot)} đ (${scoped.length} mục)</div>
+          <div class="sm:hidden text-[9.5px] text-amber-100/75 mt-0.5">${scoped.length} mục</div>
         </div>
-        <div class="card-surface p-4">
-          <div class="text-[11px] uppercase tracking-wider muted font-semibold">Đã cọc / đã trả</div>
-          <div class="serif text-lg sm:text-xl font-semibold tnum mt-1" style="color:var(--gr)">${fmt(paid)}</div>
-          <div class="text-[11px] muted mt-0.5">${Math.round(ratio * 100)}% tổng chi phí</div>
+        <div class="card-surface p-2.5 sm:p-4">
+          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Đã trả</div>
+          <div class="serif text-sm sm:text-xl font-semibold tnum mt-0.5 sm:mt-1 truncate" style="color:var(--gr)">${fmtShort(paid)}</div>
+          <div class="text-[9.5px] sm:text-[11px] muted mt-0.5">${Math.round(ratio * 100)}% tổng</div>
         </div>
-        <div class="card-surface p-4">
-          <div class="text-[11px] uppercase tracking-wider muted font-semibold">Còn phải trả</div>
-          <div class="serif text-lg sm:text-xl font-semibold tnum mt-1" style="color:var(--ac)">${fmt(rem)}</div>
-          <div class="text-[11px] muted mt-0.5">${fmtShort(rem)} VNĐ</div>
+        <div class="card-surface p-2.5 sm:p-4">
+          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Còn lại</div>
+          <div class="serif text-sm sm:text-xl font-semibold tnum mt-0.5 sm:mt-1 truncate" style="color:var(--ac)">${fmtShort(rem)}</div>
+          <div class="hidden sm:block text-[11px] muted mt-0.5">${fmt(rem)} đ</div>
+          <div class="sm:hidden text-[9.5px] muted mt-0.5">chưa trả</div>
         </div>
-        <div class="card-surface p-4">
-          <div class="text-[11px] uppercase tracking-wider muted font-semibold">Tiến độ trả tiền</div>
-          <div class="serif text-lg sm:text-xl font-semibold tnum mt-1">${Math.round(ratio * 100)}%</div>
-          <div class="pbar-track mt-2"><div class="pbar-fill" style="width:${Math.round(ratio * 100)}%;background:var(--gold)"></div></div>
+        <div class="card-surface p-2.5 sm:p-4">
+          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Tiến độ</div>
+          <div class="serif text-sm sm:text-xl font-semibold tnum mt-0.5 sm:mt-1">${Math.round(ratio * 100)}%</div>
+          <div class="pbar-track mt-1.5 sm:mt-2"><div class="pbar-fill" style="width:${Math.round(ratio * 100)}%;background:var(--gold)"></div></div>
         </div>
-        <div class="card-surface p-4">
-          <div class="text-[11px] uppercase tracking-wider muted font-semibold">Chưa cọc</div>
-          <div class="serif text-lg sm:text-xl font-semibold tnum mt-1" style="color:var(--rd)">${cntUnpaid}</div>
-          <div class="text-[11px] muted mt-0.5">hạng mục cần cọc</div>
+        <div class="card-surface p-2.5 sm:p-4">
+          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Chưa cọc</div>
+          <div class="serif text-sm sm:text-xl font-semibold tnum mt-0.5 sm:mt-1" style="color:var(--rd)">${cntUnpaid}</div>
+          <div class="text-[9.5px] sm:text-[11px] muted mt-0.5">mục cần cọc</div>
         </div>
-        <div class="card-surface p-4">
-          <div class="text-[11px] uppercase tracking-wider muted font-semibold">Chưa báo giá</div>
-          <div class="serif text-lg sm:text-xl font-semibold tnum mt-1">${cntUnquoted}</div>
-          <div class="text-[11px] muted mt-0.5">hạng mục chờ giá</div>
+        <div class="card-surface p-2.5 sm:p-4">
+          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Chờ giá</div>
+          <div class="serif text-sm sm:text-xl font-semibold tnum mt-0.5 sm:mt-1">${cntUnquoted}</div>
+          <div class="text-[9.5px] sm:text-[11px] muted mt-0.5">chưa báo giá</div>
         </div>
       </div>
 
@@ -898,7 +959,11 @@ function renderBudget() {
         </div>
       </div>
 
-      <div class="tbl-wrap">
+      <!-- Mobile Compact Editable Cards (no horizontal scroll!) -->
+      <div class="md:hidden space-y-2.5" id="bud-mobile-list">${mobileBudCardsHTML}</div>
+
+      <!-- Desktop Spreadsheet Table (unchanged!) -->
+      <div class="tbl-wrap hidden md:block">
         <table class="data-tbl">
           <thead>
             <tr>
@@ -968,8 +1033,8 @@ function renderBudget() {
     });
   }
 
-  // Bind Table edits
-  $$('#bud-tbody tr[data-id]').forEach(tr => {
+  // Bind Table + Mobile Card edits
+  $$('#tab-bud [data-id]').forEach(tr => {
     const id = tr.dataset.id;
     const item = state.data.budget.find(x => x.id === id);
     if (!item) return;
@@ -1869,232 +1934,297 @@ function createSimEngine() {
   simCtx = { resize };
 }
 
-// ==================== TAB 4: GUESTS (SPLIT-SCREEN NHÀ TRAI | NHÀ GÁI) ====================
-function buildGuestColumnHTML(side, list, searchVal, filterVal, isGroom) {
-  const tot = sumBy(list, x => x.q);
-  const confirmed = sumBy(list.filter(x => x.st === 'Xác nhận'), x => x.q);
-  const invited = sumBy(list.filter(x => x.st === 'Đã mời'), x => x.q);
-  const notYet = sumBy(list.filter(x => x.st === 'Chưa mời'), x => x.q);
-  const declined = sumBy(list.filter(x => x.st === 'Từ chối'), x => x.q);
-  const tablesEst = Math.ceil((tot - declined) / 10);
+// ==================== TAB 4: GUESTS (EXCEL-STYLE TABS: KHÁCH CHÚ RỂ / KHÁCH CÔ DÂU) ====================
+const GUEST_TABS = [
+  { key: 'Nhà trai', label: 'Khách chú rể', icon: 'crown', cls: 'head-groom', color: 'var(--groom)', soft: 'var(--groom-soft)' },
+  { key: 'Nhà gái', label: 'Khách cô dâu', icon: 'heart', cls: 'head-bride', color: 'var(--bride)', soft: 'var(--bride-soft)' },
+  { key: 'Chung', label: 'Khách chung', icon: 'users', cls: 'head-common', color: 'var(--gold)', soft: 'color-mix(in srgb,var(--gold) 16%,var(--card))' }
+];
 
-  const pConf = tot ? Math.round((confirmed / tot) * 100) : 0;
-  const pInv = tot ? Math.round((invited / tot) * 100) : 0;
-  const pNot = tot ? Math.round((notYet / tot) * 100) : 0;
+function guestStatusCls(st) {
+  return st === 'Xác nhận' ? 'b-green' : st === 'Đã mời' ? 'b-amber' : st === 'Từ chối' ? 'b-red' : 'b-gray';
+}
 
-  const filtered = list.filter(x => {
-    if (filterVal !== 'Tất cả' && x.st !== filterVal) return false;
-    if (searchVal.trim()) {
-      const q = searchVal.toLowerCase();
-      return (x.n || '').toLowerCase().includes(q) || (x.ph || '').toLowerCase().includes(q) || (x.note || '').toLowerCase().includes(q);
+function updateGuestMetricsDOM() {
+  const all = state.data.guests || [];
+  const sideList = all.filter(x => x.side === state.guestTab);
+  const totAll = sumBy(all, x => x.q);
+  const groomTot = sumBy(all.filter(x => x.side === 'Nhà trai'), x => x.q);
+  const brideTot = sumBy(all.filter(x => x.side === 'Nhà gái'), x => x.q);
+  const commonTot = sumBy(all.filter(x => x.side === 'Chung'), x => x.q);
+
+  const sideTot = sumBy(sideList, x => x.q);
+  const sideConf = sumBy(sideList.filter(x => x.st === 'Xác nhận'), x => x.q);
+  const sideInv = sumBy(sideList.filter(x => x.st === 'Đã mời'), x => x.q);
+  const sideNot = sumBy(sideList.filter(x => x.st === 'Chưa mời'), x => x.q);
+  const sideDec = sumBy(sideList.filter(x => x.st === 'Từ chối'), x => x.q);
+  const sideTables = Math.ceil(Math.max(0, sideTot - sideDec) / 10);
+
+  const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
+  set('#g-kpi-total', fmt(sideTot));
+  set('#g-kpi-tables', `~${sideTables} bàn`);
+  set('#g-kpi-conf', fmt(sideConf));
+  set('#g-kpi-inv', fmt(sideInv));
+  set('#g-kpi-not', fmt(sideNot));
+  set('#g-kpi-dec', fmt(sideDec));
+  set('#g-kpi-all', `Tổng 2 bên: ${fmt(totAll)} người`);
+
+  set('#g-tab-cnt-groom', fmt(groomTot));
+  set('#g-tab-cnt-bride', fmt(brideTot));
+  set('#g-tab-cnt-common', fmt(commonTot));
+
+  set('#g-foot-qty', fmt(sideTot));
+  set('#g-foot-summary', `Xác nhận: ${sideConf} · Chờ: ${sideInv} · Chưa mời: ${sideNot} · Từ chối: ${sideDec}`);
+}
+
+function makeGuestRowEl(g, stt) {
+  const tr = document.createElement('tr');
+  tr.dataset.gid = g.id;
+  tr.innerHTML = `
+    <td class="stt-col tnum">${stt}</td>
+    <td style="min-width:190px"><input class="xl-input font-semibold" data-gfield="n" value="${esc(g.n)}" placeholder="Nhập tên khách / gia đình..."></td>
+    <td style="min-width:70px;width:74px"><input class="xl-input text-center font-bold tnum" inputmode="numeric" data-gfield="q" value="${g.q}"></td>
+    <td style="min-width:118px;width:124px;padding:3px 6px">
+      <select class="xl-status ${guestStatusCls(g.st)}" data-gfield="st" ${state.readonly ? 'disabled' : ''}>
+        ${GUEST_STATUS.map(s => `<option value="${esc(s)}" ${g.st === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+      </select>
+    </td>
+    <td style="min-width:115px;width:120px">
+      <select class="xl-select text-xs" data-gfield="grp" ${state.readonly ? 'disabled' : ''}>
+        ${GUEST_GROUPS.map(gr => `<option value="${esc(gr)}" ${g.grp === gr ? 'selected' : ''}>${esc(gr)}</option>`).join('')}
+      </select>
+    </td>
+    <td style="min-width:130px"><input class="xl-input tnum text-xs" data-gfield="ph" value="${esc(g.ph || '')}" placeholder="SĐT liên hệ..."></td>
+    <td style="min-width:175px"><input class="xl-input text-xs muted" data-gfield="note" value="${esc(g.note || '')}" placeholder="Bàn ngồi, ghi chú..."></td>
+    <td class="text-center edit-only" style="width:48px">
+      <button class="btn-icon danger w-7 h-7" data-gdel="${esc(g.id)}" title="Xóa dòng"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+    </td>
+  `;
+  bindGuestRowEvents(tr);
+  return tr;
+}
+
+function bindGuestRowEvents(tr) {
+  const id = tr.dataset.gid;
+  const item = state.data.guests.find(x => x.id === id);
+  if (!item) return;
+
+  tr.querySelectorAll('[data-gfield]').forEach(inp => {
+    const f = inp.dataset.gfield;
+    // Live save on change WITHOUT re-rendering table -> ZERO scroll jump!
+    inp.addEventListener('change', () => {
+      if (f === 'q') {
+        const val = Math.max(1, parseInt(inp.value.replace(/\D/g, ''), 10) || 1);
+        item[f] = val;
+        inp.value = val;
+      } else {
+        item[f] = inp.value;
+      }
+      if (f === 'st') {
+        inp.className = 'xl-status ' + guestStatusCls(item.st);
+      }
+      saveData();
+      updateGuestMetricsDOM();
+    });
+    // Also update live KPI counters while typing quantity
+    if (f === 'q') {
+      inp.addEventListener('input', () => {
+        const val = Math.max(0, parseInt(inp.value.replace(/\D/g, ''), 10) || 0);
+        item.q = val || 1;
+        updateGuestMetricsDOM();
+      });
     }
-    return true;
   });
 
-  const rows = filtered.map(g => `
-    <div class="guest-row p-3 space-y-2" data-gid="${esc(g.id)}">
-      <div class="flex items-start gap-2">
-        <input class="cell-input font-semibold text-sm flex-1 px-1.5 py-0.5" data-gfield="n" value="${esc(g.n)}" placeholder="Tên khách / nhóm...">
-        <div class="flex items-center gap-1 shrink-0">
-          <input class="cell-input text-center font-bold tnum w-12 px-1 py-0.5 border border-[var(--ln)] rounded-lg text-xs" inputmode="numeric" data-gfield="q" value="${g.q}" title="Số người">
-          <span class="text-[11px] muted">ng</span>
-          <button class="btn-icon danger edit-only w-7 h-7" data-gdel="${esc(g.id)}" title="Xóa"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
-        </div>
-      </div>
-      <div class="flex flex-wrap items-center gap-1.5">
-        <select class="text-[11.5px] font-semibold px-2 py-1 rounded-full border border-[var(--ln)] bg-[var(--card)] cursor-pointer" data-gfield="st" ${state.readonly ? 'disabled' : ''}>
-          ${GUEST_STATUS.map(s => `<option value="${esc(s)}" ${g.st === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
-        </select>
-        <span class="badge ${guestBadge(g.st)}">${esc(g.st)}</span>
-        <select class="text-[11.5px] px-2 py-1 rounded-full border border-[var(--ln)] bg-[var(--bg-soft)] muted" data-gfield="grp" ${state.readonly ? 'disabled' : ''}>
-          ${GUEST_GROUPS.map(gr => `<option value="${esc(gr)}" ${g.grp === gr ? 'selected' : ''}>${esc(gr)}</option>`).join('')}
-        </select>
-        <input class="cell-input text-[11.5px] muted flex-1 min-w-[110px] py-0.5 px-1.5" data-gfield="ph" value="${esc(g.ph || '')}" placeholder="SĐT...">
-      </div>
-      <input class="cell-input text-[11.5px] muted py-0.5 px-1.5" data-gfield="note" value="${esc(g.note || '')}" placeholder="Ghi chú bàn ngồi, đi cùng ai, ăn chay...">
-    </div>
-  `).join('') || `<div class="p-8 text-center text-sm muted">Chưa có khách nào khớp bộ lọc.</div>`;
-
-  const sideKey = isGroom ? 'groom' : 'bride';
-  return `
-    <div class="card-surface overflow-hidden flex flex-col">
-      <div class="${isGroom ? 'guest-col-head-groom' : 'guest-col-head-bride'} p-4 space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
-              <i data-lucide="${isGroom ? 'crown' : 'heart'}" class="w-5 h-5 text-amber-200"></i>
-            </div>
-            <div>
-              <h3 class="serif text-lg font-semibold leading-tight">${esc(side)}</h3>
-              <p class="text-xs text-white/80 tnum">${tot} khách · Dự kiến ~${tablesEst} bàn (10 người/bàn)</p>
-            </div>
-          </div>
-          <button class="edit-only px-3 py-1.5 rounded-xl bg-white/18 hover:bg-white/28 text-white text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer" data-gadd="${esc(side)}">
-            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i><span>Thêm</span>
-          </button>
-        </div>
-        <!-- Stacked Status Bar -->
-        <div class="space-y-1.5">
-          <div class="flex h-2 rounded-full overflow-hidden bg-black/25">
-            <div style="width:${pConf}%;background:#56d38b" title="Xác nhận"></div>
-            <div style="width:${pInv}%;background:#f4be5e" title="Đã mời"></div>
-            <div style="width:${pNot}%;background:rgba(255,255,255,.35)" title="Chưa mời"></div>
-          </div>
-          <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-white/90 tnum">
-            <span>● Xác nhận: <b>${confirmed}</b></span>
-            <span>● Chờ: <b>${invited}</b></span>
-            <span>● Chưa mời: <b>${notYet}</b></span>
-            <span>● Từ chối: <b>${declined}</b></span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Search & Filter inside column -->
-      <div class="p-3 border-b border-[var(--ln)] bg-[var(--bg-soft)]/60 space-y-2">
-        <div class="relative">
-          <i data-lucide="search" class="w-3.5 h-3.5 muted absolute left-3 top-1/2 -translate-y-1/2"></i>
-          <input class="field-input pl-8 py-1.5 text-xs" data-gsearch="${sideKey}" placeholder="Tìm khách ${esc(side.toLowerCase())}, SĐT, ghi chú..." value="${esc(searchVal)}">
-        </div>
-        <div class="flex flex-wrap gap-1.5">
-          ${['Tất cả', ...GUEST_STATUS].map(st =>
-            `<button class="chip ${isGroom ? 'chip-groom' : 'chip-bride'} text-[11px] py-1 px-2.5 ${filterVal === st ? 'on' : ''}" data-gfilter="${sideKey}" data-val="${esc(st)}">${esc(st)}</button>`
-          ).join('')}
-        </div>
-      </div>
-
-      <!-- Guest Rows -->
-      <div class="guest-scroll divide-y divide-[var(--ln)]">${rows}</div>
-    </div>
-  `;
+  const del = tr.querySelector('[data-gdel]');
+  if (del) {
+    del.addEventListener('click', () => armDelete(del, () => {
+      state.data.guests = state.data.guests.filter(x => x.id !== id);
+      tr.remove();
+      // Renumber STT column in-place without jumping scroll
+      $$('#guest-tbody tr').forEach((row, i) => {
+        const sttCell = row.querySelector('.stt-col');
+        if (sttCell) sttCell.textContent = i + 1;
+      });
+      saveData();
+      updateGuestMetricsDOM();
+      toast('Đã xóa khách khỏi danh sách', 'trash-2');
+    }));
+  }
 }
 
 function renderGuests() {
   const root = $('#tab-guest');
   const all = state.data.guests || [];
-  const groomList = all.filter(x => x.side === 'Nhà trai');
-  const brideList = all.filter(x => x.side === 'Nhà gái');
-  const commonList = all.filter(x => x.side === 'Chung');
+  const activeTabObj = GUEST_TABS.find(t => t.key === state.guestTab) || GUEST_TABS[0];
+  const sideList = all.filter(x => x.side === state.guestTab);
 
-  const tot = sumBy(all, x => x.q);
-  const confirmed = sumBy(all.filter(x => x.st === 'Xác nhận'), x => x.q);
-  const invited = sumBy(all.filter(x => x.st === 'Đã mời'), x => x.q);
-  const declined = sumBy(all.filter(x => x.st === 'Từ chối'), x => x.q);
-  const estTables = Math.ceil((tot - declined) / 10);
-  const confPct = tot ? Math.round((confirmed / tot) * 100) : 0;
+  const filtered = sideList.filter(x => {
+    if (state.guestFilter !== 'Tất cả' && x.st !== state.guestFilter) return false;
+    if (state.guestSearch.trim()) {
+      const q = state.guestSearch.toLowerCase();
+      return (x.n || '').toLowerCase().includes(q) || (x.ph || '').toLowerCase().includes(q) || (x.note || '').toLowerCase().includes(q) || (x.grp || '').toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  const tabBarHTML = GUEST_TABS.map(t => {
+    const active = state.guestTab === t.key;
+    const cntId = t.key === 'Nhà trai' ? 'g-tab-cnt-groom' : t.key === 'Nhà gái' ? 'g-tab-cnt-bride' : 'g-tab-cnt-common';
+    const cntVal = sumBy(all.filter(x => x.side === t.key), x => x.q);
+    const activeStyle = active ? `background:${t.soft};border-color:${t.color};color:${t.color};box-shadow:inset 0 0 0 1px ${t.color}` : '';
+    const cntStyle = active ? `background:${t.color};color:#fff` : '';
+    return `<button class="subtab ${active ? 'on' : ''}" data-gtab="${esc(t.key)}" style="${activeStyle}">
+      <i data-lucide="${t.icon}" class="w-4 h-4"></i>
+      <span>${esc(t.label)}</span>
+      <span class="cnt tnum" id="${cntId}" style="${cntStyle}">${fmt(cntVal)}</span>
+    </button>`;
+  }).join('');
 
   root.innerHTML = `
-    <div class="space-y-4">
-      <!-- Top Combined KPI Strip -->
-      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div class="p-4 rounded-2xl text-[#fbf3ea] shadow-md" style="background:linear-gradient(135deg,#2c221f,#4a342e)">
-          <div class="text-[11px] uppercase tracking-wider text-amber-200/85 font-semibold">Tổng khách mời</div>
-          <div class="serif text-2xl font-semibold tnum mt-1">${fmt(tot)}</div>
-          <div class="text-[11px] text-amber-100/75 mt-0.5">~${estTables} bàn dự kiến</div>
+    <div class="space-y-3.5">
+      <!-- Sub-tabs: Khách chú rể | Khách cô dâu | Khách chung -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div class="subtab-bar" id="guest-subtabs">${tabBarHTML}</div>
+        <button id="guest-add-btn" class="btn-primary edit-only shrink-0" style="background:${activeTabObj.color}">
+          <i data-lucide="user-plus" class="w-4 h-4"></i>
+          <span>Thêm ${esc(activeTabObj.label.toLowerCase())}</span>
+        </button>
+      </div>
+
+      <!-- Compact KPI Strip (3x2 on mobile, 6 on desktop) -->
+      <div class="grid grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
+        <div class="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl text-white shadow-sm" style="background:linear-gradient(135deg,${activeTabObj.color},#2c221f)">
+          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider text-white/85 font-semibold leading-tight">${esc(activeTabObj.label)}</div>
+          <div class="serif text-base sm:text-xl font-semibold tnum mt-0.5" id="g-kpi-total">0</div>
+          <div class="text-[9.5px] sm:text-[10.5px] text-white/80" id="g-kpi-tables">~0 bàn</div>
         </div>
-        <div class="card-surface p-4">
-          <div class="text-[11px] uppercase tracking-wider font-semibold" style="color:var(--groom)">Nhà trai</div>
-          <div class="serif text-2xl font-semibold tnum mt-1" style="color:var(--groom)">${sumBy(groomList, x => x.q)}</div>
-          <div class="text-[11px] muted">~${Math.ceil(sumBy(groomList.filter(x => x.st !== 'Từ chối'), x => x.q) / 10)} bàn</div>
+        <div class="card-surface p-2.5 sm:p-3.5">
+          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Xác nhận</div>
+          <div class="serif text-base sm:text-xl font-semibold tnum mt-0.5" style="color:var(--gr)" id="g-kpi-conf">0</div>
+          <div class="text-[9.5px] sm:text-[10.5px] muted">chắc chắn dự</div>
         </div>
-        <div class="card-surface p-4">
-          <div class="text-[11px] uppercase tracking-wider font-semibold" style="color:var(--bride)">Nhà gái</div>
-          <div class="serif text-2xl font-semibold tnum mt-1" style="color:var(--bride)">${sumBy(brideList, x => x.q)}</div>
-          <div class="text-[11px] muted">~${Math.ceil(sumBy(brideList.filter(x => x.st !== 'Từ chối'), x => x.q) / 10)} bàn</div>
+        <div class="card-surface p-2.5 sm:p-3.5">
+          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Đã mời</div>
+          <div class="serif text-base sm:text-xl font-semibold tnum mt-0.5" style="color:var(--am)" id="g-kpi-inv">0</div>
+          <div class="text-[9.5px] sm:text-[10.5px] muted">chờ phản hồi</div>
         </div>
-        <div class="card-surface p-4">
-          <div class="text-[11px] uppercase tracking-wider muted font-semibold">Đã xác nhận</div>
-          <div class="serif text-2xl font-semibold tnum mt-1" style="color:var(--gr)">${confirmed}</div>
-          <div class="text-[11px] muted">${confPct}% tổng khách</div>
+        <div class="card-surface p-2.5 sm:p-3.5">
+          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Chưa mời</div>
+          <div class="serif text-base sm:text-xl font-semibold tnum mt-0.5 muted" id="g-kpi-not">0</div>
+          <div class="text-[9.5px] sm:text-[10.5px] muted">chưa gửi thiệp</div>
         </div>
-        <div class="card-surface p-4">
-          <div class="text-[11px] uppercase tracking-wider muted font-semibold">Đã mời (chờ)</div>
-          <div class="serif text-2xl font-semibold tnum mt-1" style="color:var(--am)">${invited}</div>
-          <div class="text-[11px] muted">cần nhắc trước cưới</div>
+        <div class="card-surface p-2.5 sm:p-3.5">
+          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Từ chối</div>
+          <div class="serif text-base sm:text-xl font-semibold tnum mt-0.5" style="color:var(--rd)" id="g-kpi-dec">0</div>
+          <div class="text-[9.5px] sm:text-[10.5px] muted">không dự</div>
         </div>
-        <div class="card-surface p-4">
-          <div class="text-[11px] uppercase tracking-wider muted font-semibold">Từ chối</div>
-          <div class="serif text-2xl font-semibold tnum mt-1" style="color:var(--rd)">${declined}</div>
-          <div class="text-[11px] muted">không tham dự</div>
+        <div class="card-surface p-2.5 sm:p-3.5 flex flex-col justify-center">
+          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Ghi chú nhanh</div>
+          <div class="text-[11px] sm:text-xs font-semibold mt-1" id="g-kpi-all">Tổng 2 bên: 0 người</div>
+          <div class="text-[9.5px] sm:text-[10.5px] muted mt-0.5">Sửa thẳng như Excel</div>
         </div>
       </div>
 
-      <!-- SPLIT SCREEN: NHÀ TRAI | NHÀ GÁI -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        ${buildGuestColumnHTML('Nhà trai', groomList, state.guestGroomSearch, state.guestGroomFilter, true)}
-        ${buildGuestColumnHTML('Nhà gái', brideList, state.guestBrideSearch, state.guestBrideFilter, false)}
+      <!-- Search & Filter Bar -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex flex-wrap gap-1.5" id="guest-filter-chips">
+          ${['Tất cả', ...GUEST_STATUS].map(st =>
+            `<button class="chip ${state.guestFilter === st ? 'on' : ''}" data-gfilter="${esc(st)}">${esc(st)}</button>`
+          ).join('')}
+        </div>
+        <div class="relative w-full sm:w-64">
+          <i data-lucide="search" class="w-4 h-4 muted absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input id="guest-search" class="field-input pl-9 text-xs sm:text-sm py-1.5" placeholder="Tìm tên, nhóm, SĐT, ghi chú..." value="${esc(state.guestSearch)}">
+        </div>
       </div>
 
-      <!-- Common guests slim section -->
-      <div class="card-surface p-4">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div class="flex items-center gap-2">
-            <span class="badge b-gold">Khách mời chung (${sumBy(commonList, x => x.q)} người)</span>
-            <span class="text-xs muted">Bạn chung của cả cô dâu &amp; chú rể</span>
-          </div>
-          <button class="btn-ghost text-xs py-1.5 edit-only" data-gadd="Chung">
-            <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>Thêm khách chung</span>
-          </button>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-          ${commonList.map(g => `
-            <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-xl border border-[var(--ln)] bg-[var(--bg-soft)]/45" data-gid="${esc(g.id)}">
-              <input class="cell-input font-semibold text-sm flex-1 min-w-[140px]" data-gfield="n" value="${esc(g.n)}" placeholder="Tên khách chung...">
-              <input class="cell-input text-center font-bold tnum w-12 border border-[var(--ln)] rounded-lg text-xs" inputmode="numeric" data-gfield="q" value="${g.q}">
-              <select class="text-xs px-2 py-1 rounded-full border border-[var(--ln)] bg-[var(--card)]" data-gfield="st" ${state.readonly ? 'disabled' : ''}>
-                ${GUEST_STATUS.map(s => `<option value="${esc(s)}" ${g.st === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
-              </select>
-              <button class="btn-icon danger edit-only w-7 h-7" data-gdel="${esc(g.id)}"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
-            </div>
-          `).join('') || `<p class="text-xs muted">Chưa có khách mời chung.</p>`}
-        </div>
+      <!-- Excel-style Table -->
+      <div class="excel-wrap">
+        <table class="excel-tbl">
+          <thead class="${activeTabObj.cls}">
+            <tr>
+              <th class="text-center" style="width:44px">STT</th>
+              <th>Tên khách / Nhóm khách</th>
+              <th class="text-center">Số người</th>
+              <th class="text-center">Trạng thái</th>
+              <th>Nhóm</th>
+              <th>Số điện thoại</th>
+              <th>Ghi chú / Bàn ngồi</th>
+              <th class="text-center edit-only">Xóa</th>
+            </tr>
+          </thead>
+          <tbody id="guest-tbody"></tbody>
+          <tfoot>
+            <tr>
+              <td class="text-center">Σ</td>
+              <td>Tổng cộng (${esc(activeTabObj.label)})</td>
+              <td class="text-center tnum" id="g-foot-qty">0</td>
+              <td colspan="5" class="text-xs font-normal muted tnum" id="g-foot-summary"></td>
+            </tr>
+          </tfoot>
+        </table>
       </div>
+      <p class="text-[11px] muted sm:hidden flex items-center gap-1">
+        <i data-lucide="move-horizontal" class="w-3.5 h-3.5"></i>
+        <span>Kéo ngang bảng để xem/sửa các cột Số ĐT và Ghi chú.</span>
+      </p>
     </div>
   `;
 
-  // Bind column Add buttons
-  $$('#tab-guest [data-gadd]').forEach(btn => btn.addEventListener('click', () => {
-    const side = btn.dataset.gadd;
-    state.data.guests.unshift({ id: uid('g'), side, n: 'Khách mới', q: 1, st: 'Chưa mời', grp: 'Bạn bè', ph: '', note: '' });
+  const tbody = $('#guest-tbody');
+  if (filtered.length) {
+    filtered.forEach((g, idx) => tbody.appendChild(makeGuestRowEl(g, idx + 1)));
+  } else {
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-sm muted">Chưa có khách nào khớp bộ lọc. Bấm <b>Thêm ${esc(activeTabObj.label.toLowerCase())}</b> để bắt đầu.</td></tr>`;
+  }
+
+  updateGuestMetricsDOM();
+
+  // Bind sub-tabs
+  $$('#guest-subtabs [data-gtab]').forEach(btn => btn.addEventListener('click', () => {
+    state.guestTab = btn.dataset.gtab;
+    state.guestFilter = 'Tất cả';
+    state.guestSearch = '';
+    renderGuests();
+  }));
+
+  // Bind status filter chips
+  $$('#guest-filter-chips [data-gfilter]').forEach(btn => btn.addEventListener('click', () => {
+    state.guestFilter = btn.dataset.gfilter;
+    renderGuests();
+  }));
+
+  // Bind search
+  const sIn = $('#guest-search');
+  if (sIn) sIn.addEventListener('input', () => {
+    state.guestSearch = sIn.value;
+    const pos = sIn.selectionStart;
+    renderGuests();
+    const nIn = $('#guest-search');
+    if (nIn) { nIn.focus(); nIn.setSelectionRange(pos, pos); }
+  });
+
+  // Bind Add row button: append row at bottom right in-place, focus name input smoothly (no jump to top!)
+  const addBtn = $('#guest-add-btn');
+  if (addBtn) addBtn.addEventListener('click', () => {
+    const newGuest = { id: uid('g'), side: state.guestTab, n: '', q: 1, st: 'Chưa mời', grp: 'Bạn bè', ph: '', note: '' };
+    state.data.guests.push(newGuest);
+    // Clear empty-state row if present
+    const emptyRow = tbody.querySelector('td[colspan="8"]');
+    if (emptyRow) tbody.innerHTML = '';
+    const stt = tbody.querySelectorAll('tr').length + 1;
+    const newTr = makeGuestRowEl(newGuest, stt);
+    tbody.appendChild(newTr);
+    if (window.lucide) lucide.createIcons({ nodes: [newTr] });
     saveData();
-    renderGuests();
-    toast(`Đã thêm khách vào cột ${side}`);
-  }));
-
-  // Bind column search
-  $$('#tab-guest [data-gsearch]').forEach(inp => inp.addEventListener('input', () => {
-    const isGroom = inp.dataset.gsearch === 'groom';
-    const pos = inp.selectionStart;
-    if (isGroom) state.guestGroomSearch = inp.value; else state.guestBrideSearch = inp.value;
-    renderGuests();
-    const next = $(`#tab-guest [data-gsearch="${inp.dataset.gsearch}"]`);
-    if (next) { next.focus(); next.setSelectionRange(pos, pos); }
-  }));
-
-  // Bind column filter chips
-  $$('#tab-guest [data-gfilter]').forEach(btn => btn.addEventListener('click', () => {
-    if (btn.dataset.gfilter === 'groom') state.guestGroomFilter = btn.dataset.val;
-    else state.guestBrideFilter = btn.dataset.val;
-    renderGuests();
-  }));
-
-  // Bind inline edits & delete
-  $$('#tab-guest [data-gid]').forEach(row => {
-    const id = row.dataset.gid;
-    const item = state.data.guests.find(x => x.id === id);
-    if (!item) return;
-    row.querySelectorAll('[data-gfield]').forEach(inp => inp.addEventListener('change', () => {
-      const f = inp.dataset.gfield;
-      item[f] = f === 'q' ? Math.max(1, parseInt(inp.value.replace(/\D/g, ''), 10) || 1) : inp.value;
-      saveData();
-      renderGuests();
-    }));
-    const del = row.querySelector('[data-gdel]');
-    if (del) del.addEventListener('click', () => armDelete(del, () => {
-      state.data.guests = state.data.guests.filter(x => x.id !== id);
-      saveData();
-      renderGuests();
-      toast('Đã xóa khách khỏi danh sách', 'trash-2');
-    }));
+    updateGuestMetricsDOM();
+    const nameInput = newTr.querySelector('[data-gfield="n"]');
+    if (nameInput) {
+      nameInput.focus();
+      newTr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    toast(`Đã thêm dòng mới vào ${activeTabObj.label}`);
   });
 
   if (window.lucide) lucide.createIcons();
