@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wedding-hub-v4-guest-excel';
+const CACHE_NAME = 'wedding-hub-v5-guest-tags';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', event => {

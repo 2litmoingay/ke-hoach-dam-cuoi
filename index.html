@@ -402,7 +402,7 @@ const BUDGET_STATUS_LABELS = ['Chưa báo giá', 'Chưa cọc', 'Đã cọc', 'T
 const PROG_CATS = ['Dạm ngõ', 'Tiệc nhà gái', 'Tiệc nhà hàng', 'Tiệc nhà trai', 'Trang phục', 'Trang trí', 'Chụp hình', 'Khác'];
 const PROG_STATUS = ['Chưa làm', 'Đang làm', 'Xong'];
 const GUEST_STATUS = ['Chưa mời', 'Đã mời', 'Xác nhận', 'Từ chối'];
-const GUEST_GROUPS = ['Bạn bè', 'Họ hàng', 'Đồng nghiệp', 'Khác'];
+const GUEST_GROUPS = ['Bạn bè', 'Họ hàng', 'Công ty A', 'Công ty B', 'Đồng nghiệp', 'Khác'];
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -520,6 +520,7 @@ let state = {
   guestTab: 'Nhà trai',
   guestSearch: '',
   guestFilter: 'Tất cả',
+  guestGrpFilter: 'Tất cả',
   venSearch: '',
   venCat: 'Tất cả',
   venView: 'cards',
@@ -1934,7 +1935,7 @@ function createSimEngine() {
   simCtx = { resize };
 }
 
-// ==================== TAB 4: GUESTS (EXCEL-STYLE TABS: KHÁCH CHÚ RỂ / KHÁCH CÔ DÂU) ====================
+// ==================== TAB 4: GUESTS (EXCEL-STYLE: KHÁCH CHÚ RỂ / KHÁCH CÔ DÂU + CUSTOM TAGS, NO SĐT) ====================
 const GUEST_TABS = [
   { key: 'Nhà trai', label: 'Khách chú rể', icon: 'crown', cls: 'head-groom', color: 'var(--groom)', soft: 'var(--groom-soft)' },
   { key: 'Nhà gái', label: 'Khách cô dâu', icon: 'heart', cls: 'head-bride', color: 'var(--bride)', soft: 'var(--bride-soft)' },
@@ -1943,6 +1944,43 @@ const GUEST_TABS = [
 
 function guestStatusCls(st) {
   return st === 'Xác nhận' ? 'b-green' : st === 'Đã mời' ? 'b-amber' : st === 'Từ chối' ? 'b-red' : 'b-gray';
+}
+
+const TAG_PALETTE = [
+  'background:#e8f0fe;color:#1d4ed8',
+  'background:#fce8f3;color:#be185d',
+  'background:#e6f6ed;color:#15803d',
+  'background:#fef3c7;color:#b45309',
+  'background:#f3e8ff;color:#6d28d9',
+  'background:#e0f2fe;color:#0369a1',
+  'background:#ffedd5;color:#c2410c'
+];
+
+function getTagStyle(tag) {
+  const s = (tag || '').trim();
+  if (!s) return 'background:var(--bg-soft);color:var(--mut)';
+  let hash = 0;
+  for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.charCodeAt(i)) | 0;
+  return TAG_PALETTE[Math.abs(hash) % TAG_PALETTE.length];
+}
+
+function getAllGuestTags(sideOnly = false) {
+  const all = state.data.guests || [];
+  const src = sideOnly ? all.filter(x => x.side === state.guestTab) : all;
+  const set = new Set();
+  src.forEach(x => { const v = (x.grp || '').trim(); if (v) set.add(v); });
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
+}
+
+function getTagSuggestions() {
+  const set = new Set([...GUEST_GROUPS, ...getAllGuestTags(false)]);
+  return Array.from(set);
+}
+
+function refreshGuestDatalist() {
+  const dl = $('#guest-grp-datalist');
+  if (!dl) return;
+  dl.innerHTML = getTagSuggestions().map(t => `<option value="${esc(t)}"></option>`).join('');
 }
 
 function updateGuestMetricsDOM() {
@@ -1973,8 +2011,15 @@ function updateGuestMetricsDOM() {
   set('#g-tab-cnt-bride', fmt(brideTot));
   set('#g-tab-cnt-common', fmt(commonTot));
 
-  set('#g-foot-qty', fmt(sideTot));
-  set('#g-foot-summary', `Xác nhận: ${sideConf} · Chờ: ${sideInv} · Chưa mời: ${sideNot} · Từ chối: ${sideDec}`);
+  // Footer totals reflect the currently visible filtered rows
+  const visRows = $$('#guest-tbody tr[data-gid]');
+  let fQty = 0;
+  visRows.forEach(r => {
+    const item = all.find(x => x.id === r.dataset.gid);
+    if (item) fQty += Number(item.q) || 0;
+  });
+  set('#g-foot-qty', fmt(fQty));
+  set('#g-foot-summary', `${visRows.length} dòng hiển thị · Xác nhận: ${sideConf} · Chờ: ${sideInv} · Chưa mời: ${sideNot} · Từ chối: ${sideDec}`);
 }
 
 function makeGuestRowEl(g, stt) {
@@ -1982,20 +2027,17 @@ function makeGuestRowEl(g, stt) {
   tr.dataset.gid = g.id;
   tr.innerHTML = `
     <td class="stt-col tnum">${stt}</td>
-    <td style="min-width:190px"><input class="xl-input font-semibold" data-gfield="n" value="${esc(g.n)}" placeholder="Nhập tên khách / gia đình..."></td>
-    <td style="min-width:70px;width:74px"><input class="xl-input text-center font-bold tnum" inputmode="numeric" data-gfield="q" value="${g.q}"></td>
+    <td style="min-width:190px"><input class="xl-input font-semibold" data-gfield="n" value="${esc(g.n)}" placeholder="Tên khách / gia đình..."></td>
+    <td style="min-width:68px;width:72px"><input class="xl-input text-center font-bold tnum" inputmode="numeric" data-gfield="q" value="${g.q}"></td>
     <td style="min-width:118px;width:124px;padding:3px 6px">
       <select class="xl-status ${guestStatusCls(g.st)}" data-gfield="st" ${state.readonly ? 'disabled' : ''}>
         ${GUEST_STATUS.map(s => `<option value="${esc(s)}" ${g.st === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
       </select>
     </td>
-    <td style="min-width:115px;width:120px">
-      <select class="xl-select text-xs" data-gfield="grp" ${state.readonly ? 'disabled' : ''}>
-        ${GUEST_GROUPS.map(gr => `<option value="${esc(gr)}" ${g.grp === gr ? 'selected' : ''}>${esc(gr)}</option>`).join('')}
-      </select>
+    <td style="min-width:138px;width:152px;padding:3px 6px">
+      <input class="xl-input text-xs font-semibold rounded-full px-2.5 py-1 text-center" style="${getTagStyle(g.grp)}" list="guest-grp-datalist" data-gfield="grp" value="${esc(g.grp || '')}" placeholder="VD: Công ty A..." ${state.readonly ? 'readonly' : ''}>
     </td>
-    <td style="min-width:130px"><input class="xl-input tnum text-xs" data-gfield="ph" value="${esc(g.ph || '')}" placeholder="SĐT liên hệ..."></td>
-    <td style="min-width:175px"><input class="xl-input text-xs muted" data-gfield="note" value="${esc(g.note || '')}" placeholder="Bàn ngồi, ghi chú..."></td>
+    <td style="min-width:185px"><input class="xl-input text-xs muted" data-gfield="note" value="${esc(g.note || '')}" placeholder="Bàn ngồi, ghi chú..."></td>
     <td class="text-center edit-only" style="width:48px">
       <button class="btn-icon danger w-7 h-7" data-gdel="${esc(g.id)}" title="Xóa dòng"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
     </td>
@@ -2011,12 +2053,15 @@ function bindGuestRowEvents(tr) {
 
   tr.querySelectorAll('[data-gfield]').forEach(inp => {
     const f = inp.dataset.gfield;
-    // Live save on change WITHOUT re-rendering table -> ZERO scroll jump!
     inp.addEventListener('change', () => {
       if (f === 'q') {
         const val = Math.max(1, parseInt(inp.value.replace(/\D/g, ''), 10) || 1);
         item[f] = val;
         inp.value = val;
+      } else if (f === 'grp') {
+        item[f] = inp.value.trim();
+        inp.setAttribute('style', getTagStyle(item[f]));
+        refreshGuestDatalist();
       } else {
         item[f] = inp.value;
       }
@@ -2026,7 +2071,6 @@ function bindGuestRowEvents(tr) {
       saveData();
       updateGuestMetricsDOM();
     });
-    // Also update live KPI counters while typing quantity
     if (f === 'q') {
       inp.addEventListener('input', () => {
         const val = Math.max(0, parseInt(inp.value.replace(/\D/g, ''), 10) || 0);
@@ -2041,15 +2085,34 @@ function bindGuestRowEvents(tr) {
     del.addEventListener('click', () => armDelete(del, () => {
       state.data.guests = state.data.guests.filter(x => x.id !== id);
       tr.remove();
-      // Renumber STT column in-place without jumping scroll
-      $$('#guest-tbody tr').forEach((row, i) => {
+      $$('#guest-tbody tr[data-gid]').forEach((row, i) => {
         const sttCell = row.querySelector('.stt-col');
         if (sttCell) sttCell.textContent = i + 1;
       });
       saveData();
       updateGuestMetricsDOM();
+      refreshGuestDatalist();
       toast('Đã xóa khách khỏi danh sách', 'trash-2');
     }));
+  }
+}
+
+function appendGuestInPlace(dataObj, scrollDown = false) {
+  const tbody = $('#guest-tbody');
+  if (!tbody) return;
+  const emptyRow = tbody.querySelector('td[colspan="7"]');
+  if (emptyRow) tbody.innerHTML = '';
+  state.data.guests.push(dataObj);
+  const stt = tbody.querySelectorAll('tr[data-gid]').length + 1;
+  const tr = makeGuestRowEl(dataObj, stt);
+  tbody.appendChild(tr);
+  if (window.lucide) lucide.createIcons({ nodes: [tr] });
+  saveData();
+  updateGuestMetricsDOM();
+  refreshGuestDatalist();
+  if (scrollDown) {
+    const ni = tr.querySelector('[data-gfield="n"]');
+    if (ni) ni.focus();
   }
 }
 
@@ -2058,12 +2121,14 @@ function renderGuests() {
   const all = state.data.guests || [];
   const activeTabObj = GUEST_TABS.find(t => t.key === state.guestTab) || GUEST_TABS[0];
   const sideList = all.filter(x => x.side === state.guestTab);
+  const sideTags = getAllGuestTags(true);
 
   const filtered = sideList.filter(x => {
     if (state.guestFilter !== 'Tất cả' && x.st !== state.guestFilter) return false;
+    if (state.guestGrpFilter !== 'Tất cả' && (x.grp || '').trim() !== state.guestGrpFilter) return false;
     if (state.guestSearch.trim()) {
       const q = state.guestSearch.toLowerCase();
-      return (x.n || '').toLowerCase().includes(q) || (x.ph || '').toLowerCase().includes(q) || (x.note || '').toLowerCase().includes(q) || (x.grp || '').toLowerCase().includes(q);
+      return (x.n || '').toLowerCase().includes(q) || (x.note || '').toLowerCase().includes(q) || (x.grp || '').toLowerCase().includes(q);
     }
     return true;
   });
@@ -2082,64 +2147,94 @@ function renderGuests() {
   }).join('');
 
   root.innerHTML = `
-    <div class="space-y-3.5">
-      <!-- Sub-tabs: Khách chú rể | Khách cô dâu | Khách chung -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div class="subtab-bar" id="guest-subtabs">${tabBarHTML}</div>
-        <button id="guest-add-btn" class="btn-primary edit-only shrink-0" style="background:${activeTabObj.color}">
-          <i data-lucide="user-plus" class="w-4 h-4"></i>
-          <span>Thêm ${esc(activeTabObj.label.toLowerCase())}</span>
-        </button>
-      </div>
+    <div class="space-y-3">
+      <datalist id="guest-grp-datalist">
+        ${getTagSuggestions().map(t => `<option value="${esc(t)}"></option>`).join('')}
+      </datalist>
 
-      <!-- Compact KPI Strip (3x2 on mobile, 6 on desktop) -->
-      <div class="grid grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
-        <div class="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl text-white shadow-sm" style="background:linear-gradient(135deg,${activeTabObj.color},#2c221f)">
-          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider text-white/85 font-semibold leading-tight">${esc(activeTabObj.label)}</div>
+      <!-- Sub-tabs: Khách chú rể | Khách cô dâu | Khách chung -->
+      <div class="subtab-bar" id="guest-subtabs">${tabBarHTML}</div>
+
+      <!-- Compact KPI Strip -->
+      <div class="grid grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
+        <div class="p-2.5 sm:p-3 rounded-xl text-white shadow-sm" style="background:linear-gradient(135deg,${activeTabObj.color},#2c221f)">
+          <div class="text-[9.5px] sm:text-[10.5px] uppercase tracking-wider text-white/85 font-semibold leading-tight">${esc(activeTabObj.label)}</div>
           <div class="serif text-base sm:text-xl font-semibold tnum mt-0.5" id="g-kpi-total">0</div>
           <div class="text-[9.5px] sm:text-[10.5px] text-white/80" id="g-kpi-tables">~0 bàn</div>
         </div>
-        <div class="card-surface p-2.5 sm:p-3.5">
-          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Xác nhận</div>
+        <div class="card-surface p-2.5 sm:p-3">
+          <div class="text-[9.5px] sm:text-[10.5px] uppercase tracking-wider muted font-semibold leading-tight">Xác nhận</div>
           <div class="serif text-base sm:text-xl font-semibold tnum mt-0.5" style="color:var(--gr)" id="g-kpi-conf">0</div>
           <div class="text-[9.5px] sm:text-[10.5px] muted">chắc chắn dự</div>
         </div>
-        <div class="card-surface p-2.5 sm:p-3.5">
-          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Đã mời</div>
+        <div class="card-surface p-2.5 sm:p-3">
+          <div class="text-[9.5px] sm:text-[10.5px] uppercase tracking-wider muted font-semibold leading-tight">Đã mời</div>
           <div class="serif text-base sm:text-xl font-semibold tnum mt-0.5" style="color:var(--am)" id="g-kpi-inv">0</div>
           <div class="text-[9.5px] sm:text-[10.5px] muted">chờ phản hồi</div>
         </div>
-        <div class="card-surface p-2.5 sm:p-3.5">
-          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Chưa mời</div>
+        <div class="card-surface p-2.5 sm:p-3">
+          <div class="text-[9.5px] sm:text-[10.5px] uppercase tracking-wider muted font-semibold leading-tight">Chưa mời</div>
           <div class="serif text-base sm:text-xl font-semibold tnum mt-0.5 muted" id="g-kpi-not">0</div>
           <div class="text-[9.5px] sm:text-[10.5px] muted">chưa gửi thiệp</div>
         </div>
-        <div class="card-surface p-2.5 sm:p-3.5">
-          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Từ chối</div>
+        <div class="card-surface p-2.5 sm:p-3">
+          <div class="text-[9.5px] sm:text-[10.5px] uppercase tracking-wider muted font-semibold leading-tight">Từ chối</div>
           <div class="serif text-base sm:text-xl font-semibold tnum mt-0.5" style="color:var(--rd)" id="g-kpi-dec">0</div>
           <div class="text-[9.5px] sm:text-[10.5px] muted">không dự</div>
         </div>
-        <div class="card-surface p-2.5 sm:p-3.5 flex flex-col justify-center">
-          <div class="text-[9.5px] sm:text-[11px] uppercase tracking-wider muted font-semibold leading-tight">Ghi chú nhanh</div>
-          <div class="text-[11px] sm:text-xs font-semibold mt-1" id="g-kpi-all">Tổng 2 bên: 0 người</div>
-          <div class="text-[9.5px] sm:text-[10.5px] muted mt-0.5">Sửa thẳng như Excel</div>
+        <div class="card-surface p-2.5 sm:p-3 flex flex-col justify-center">
+          <div class="text-[9.5px] sm:text-[10.5px] uppercase tracking-wider muted font-semibold leading-tight">Tổng 2 bên</div>
+          <div class="text-[11px] sm:text-xs font-semibold mt-1" id="g-kpi-all">0 người</div>
+          <div class="text-[9.5px] sm:text-[10px] muted mt-0.5">Đủ 2 tab</div>
         </div>
       </div>
 
-      <!-- Search & Filter Bar -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div class="flex flex-wrap gap-1.5" id="guest-filter-chips">
-          ${['Tất cả', ...GUEST_STATUS].map(st =>
-            `<button class="chip ${state.guestFilter === st ? 'on' : ''}" data-gfilter="${esc(st)}">${esc(st)}</button>`
-          ).join('')}
+      <!-- Inline Quick-Add Bar (stays right here! Add 10 guests in a row with ZERO scrolling!) -->
+      <form id="guest-quick-form" class="card-surface p-3 edit-only space-y-2 border-l-4" style="border-left-color:${activeTabObj.color}">
+        <div class="text-xs font-bold flex items-center gap-1.5" style="color:${activeTabObj.color}">
+          <i data-lucide="user-plus" class="w-4 h-4"></i>
+          <span>Thêm nhanh ${esc(activeTabObj.label.toLowerCase())}</span>
         </div>
-        <div class="relative w-full sm:w-64">
-          <i data-lucide="search" class="w-4 h-4 muted absolute left-3 top-1/2 -translate-y-1/2"></i>
-          <input id="guest-search" class="field-input pl-9 text-xs sm:text-sm py-1.5" placeholder="Tìm tên, nhóm, SĐT, ghi chú..." value="${esc(state.guestSearch)}">
+        <div class="grid grid-cols-12 gap-2">
+          <input id="gq-name" class="field-input text-sm py-2 col-span-8 sm:col-span-4" placeholder="Tên khách / gia đình..." required>
+          <input id="gq-qty" class="field-input text-sm py-2 text-center font-semibold tnum col-span-4 sm:col-span-1" inputmode="numeric" value="1" title="Số người">
+          <select id="gq-st" class="field-input text-xs sm:text-sm py-2 col-span-6 sm:col-span-2">
+            ${GUEST_STATUS.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}
+          </select>
+          <input id="gq-grp" class="field-input text-xs sm:text-sm py-2 col-span-6 sm:col-span-2" list="guest-grp-datalist" placeholder="Tag: Công ty A..." value="${state.guestGrpFilter !== 'Tất cả' ? esc(state.guestGrpFilter) : ''}">
+          <input id="gq-note" class="field-input text-xs sm:text-sm py-2 col-span-8 sm:col-span-2" placeholder="Ghi chú bàn...">
+          <button type="submit" class="btn-primary py-2 px-3 col-span-4 sm:col-span-1 whitespace-nowrap" style="background:${activeTabObj.color}">
+            <i data-lucide="plus" class="w-4 h-4"></i><span class="sm:hidden">Thêm</span>
+          </button>
         </div>
+      </form>
+
+      <!-- Filters: Status + Custom Tag chips + Search -->
+      <div class="space-y-2">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="flex flex-wrap gap-1.5" id="guest-filter-chips">
+            ${['Tất cả', ...GUEST_STATUS].map(st =>
+              `<button class="chip ${state.guestFilter === st ? 'on' : ''}" data-gfilter="${esc(st)}">${esc(st)}</button>`
+            ).join('')}
+          </div>
+          <div class="relative w-full sm:w-60">
+            <i data-lucide="search" class="w-4 h-4 muted absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="guest-search" class="field-input pl-9 text-xs sm:text-sm py-1.5" placeholder="Tìm tên, tag, ghi chú..." value="${esc(state.guestSearch)}">
+          </div>
+        </div>
+        ${sideTags.length ? `
+        <div class="flex flex-wrap items-center gap-1.5" id="guest-tag-chips">
+          <span class="text-[11px] muted font-semibold flex items-center gap-1 mr-1"><i data-lucide="tag" class="w-3 h-3"></i>Tag nhóm:</span>
+          <button class="chip text-[11px] py-0.5 px-2.5 ${state.guestGrpFilter === 'Tất cả' ? 'on' : ''}" data-gtag="Tất cả">Tất cả</button>
+          ${sideTags.map(tg => {
+            const active = state.guestGrpFilter === tg;
+            const stStyle = active ? '' : getTagStyle(tg) + ';border-color:transparent';
+            return `<button class="chip text-[11px] py-0.5 px-2.5 ${active ? 'on' : ''}" data-gtag="${esc(tg)}" style="${stStyle}">${esc(tg)}</button>`;
+          }).join('')}
+        </div>` : ''}
       </div>
 
-      <!-- Excel-style Table -->
+      <!-- Excel-style Table (NO SĐT column!) -->
       <div class="excel-wrap">
         <table class="excel-tbl">
           <thead class="${activeTabObj.cls}">
@@ -2148,8 +2243,7 @@ function renderGuests() {
               <th>Tên khách / Nhóm khách</th>
               <th class="text-center">Số người</th>
               <th class="text-center">Trạng thái</th>
-              <th>Nhóm</th>
-              <th>Số điện thoại</th>
+              <th class="text-center">Nhóm / Tag</th>
               <th>Ghi chú / Bàn ngồi</th>
               <th class="text-center edit-only">Xóa</th>
             </tr>
@@ -2158,16 +2252,21 @@ function renderGuests() {
           <tfoot>
             <tr>
               <td class="text-center">Σ</td>
-              <td>Tổng cộng (${esc(activeTabObj.label)})</td>
+              <td>
+                <div class="flex items-center justify-between gap-2">
+                  <span>Tổng cộng</span>
+                  <button type="button" id="guest-footer-add" class="edit-only text-xs font-semibold px-2.5 py-1 rounded-lg text-white cursor-pointer" style="background:${activeTabObj.color}">+ Thêm dòng</button>
+                </div>
+              </td>
               <td class="text-center tnum" id="g-foot-qty">0</td>
-              <td colspan="5" class="text-xs font-normal muted tnum" id="g-foot-summary"></td>
+              <td colspan="4" class="text-xs font-normal muted tnum" id="g-foot-summary"></td>
             </tr>
           </tfoot>
         </table>
       </div>
       <p class="text-[11px] muted sm:hidden flex items-center gap-1">
         <i data-lucide="move-horizontal" class="w-3.5 h-3.5"></i>
-        <span>Kéo ngang bảng để xem/sửa các cột Số ĐT và Ghi chú.</span>
+        <span>Kéo ngang bảng để xem/sửa cột Nhóm/Tag và Ghi chú.</span>
       </p>
     </div>
   `;
@@ -2176,7 +2275,7 @@ function renderGuests() {
   if (filtered.length) {
     filtered.forEach((g, idx) => tbody.appendChild(makeGuestRowEl(g, idx + 1)));
   } else {
-    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-sm muted">Chưa có khách nào khớp bộ lọc. Bấm <b>Thêm ${esc(activeTabObj.label.toLowerCase())}</b> để bắt đầu.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-sm muted">Chưa có khách nào khớp bộ lọc. Nhập ngay ở ô <b>Thêm nhanh</b> phía trên nhé!</td></tr>`;
   }
 
   updateGuestMetricsDOM();
@@ -2185,6 +2284,7 @@ function renderGuests() {
   $$('#guest-subtabs [data-gtab]').forEach(btn => btn.addEventListener('click', () => {
     state.guestTab = btn.dataset.gtab;
     state.guestFilter = 'Tất cả';
+    state.guestGrpFilter = 'Tất cả';
     state.guestSearch = '';
     renderGuests();
   }));
@@ -2192,6 +2292,12 @@ function renderGuests() {
   // Bind status filter chips
   $$('#guest-filter-chips [data-gfilter]').forEach(btn => btn.addEventListener('click', () => {
     state.guestFilter = btn.dataset.gfilter;
+    renderGuests();
+  }));
+
+  // Bind tag filter chips
+  $$('#guest-tag-chips [data-gtag]').forEach(btn => btn.addEventListener('click', () => {
+    state.guestGrpFilter = btn.dataset.gtag;
     renderGuests();
   }));
 
@@ -2205,26 +2311,40 @@ function renderGuests() {
     if (nIn) { nIn.focus(); nIn.setSelectionRange(pos, pos); }
   });
 
-  // Bind Add row button: append row at bottom right in-place, focus name input smoothly (no jump to top!)
-  const addBtn = $('#guest-add-btn');
-  if (addBtn) addBtn.addEventListener('click', () => {
-    const newGuest = { id: uid('g'), side: state.guestTab, n: '', q: 1, st: 'Chưa mời', grp: 'Bạn bè', ph: '', note: '' };
-    state.data.guests.push(newGuest);
-    // Clear empty-state row if present
-    const emptyRow = tbody.querySelector('td[colspan="8"]');
-    if (emptyRow) tbody.innerHTML = '';
-    const stt = tbody.querySelectorAll('tr').length + 1;
-    const newTr = makeGuestRowEl(newGuest, stt);
-    tbody.appendChild(newTr);
-    if (window.lucide) lucide.createIcons({ nodes: [newTr] });
-    saveData();
-    updateGuestMetricsDOM();
-    const nameInput = newTr.querySelector('[data-gfield="n"]');
-    if (nameInput) {
-      nameInput.focus();
-      newTr.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-    toast(`Đã thêm dòng mới vào ${activeTabObj.label}`);
+  // Bind inline Quick-Add form (zero scroll jump! Keeps focus ready for next guest!)
+  const qf = $('#guest-quick-form');
+  if (qf) qf.addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('#gq-name').value.trim();
+    if (!name) return;
+    const qty = Math.max(1, parseInt($('#gq-qty').value.replace(/\D/g, ''), 10) || 1);
+    const st = $('#gq-st').value;
+    const grp = $('#gq-grp').value.trim() || 'Khác';
+    const note = $('#gq-note').value.trim();
+    const newGuest = { id: uid('g'), side: state.guestTab, n: name, q: qty, st, grp, note };
+    appendGuestInPlace(newGuest, false);
+    // Clear name/note/qty and keep tag + status for ultra-fast batch entry!
+    $('#gq-name').value = '';
+    $('#gq-qty').value = '1';
+    $('#gq-note').value = '';
+    $('#gq-name').focus();
+    toast(`Đã thêm "${name}" vào ${activeTabObj.label}`);
+  });
+
+  // Bind footer "+ Thêm dòng" button (adds right at bottom where user already is)
+  const fAdd = $('#guest-footer-add');
+  if (fAdd) fAdd.addEventListener('click', () => {
+    const newGuest = {
+      id: uid('g'),
+      side: state.guestTab,
+      n: '',
+      q: 1,
+      st: 'Chưa mời',
+      grp: state.guestGrpFilter !== 'Tất cả' ? state.guestGrpFilter : '',
+      note: ''
+    };
+    appendGuestInPlace(newGuest, true);
+    toast(`Đã thêm 1 dòng trống vào ${activeTabObj.label}`);
   });
 
   if (window.lucide) lucide.createIcons();
